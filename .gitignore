@@ -1,0 +1,13 @@
+.DS_Store
+# Site profiles hold private facts and rules: never publish them.
+/profile.md
+ava/profiles/*
+!ava/profiles/README.md
+.update-check
+# Working files the agent writes
+ava-work/
+payload.json
+model.json
+entry.md
+preview.html
+dist/

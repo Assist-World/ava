@@ -1,0 +1,12 @@
+interface:
+  display_name: "Ava"
+  short_description: "Writes, previews and publishes posts on a Pages CMS site"
+  default_prompt: "Use $ava to write a new blog post for my site."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "pagescms"
+      description: "Pages CMS MCP server"
+      transport: "streamable_http"
+      url: "https://app.pagescms.org/mcp"
