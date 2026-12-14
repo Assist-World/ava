@@ -4,11 +4,14 @@
 // post's title, lead, image and article for the draft's, in the browser. Styles, header and footer
 // come from the live site. Nothing is uploaded or committed.
 //
-//   node preview.mjs payload.json --profile profile.md [--image local.png] [--out preview.html] [--open]
+//   node preview.mjs payload.json --profile profile.md [--image local.png] [--page saved.html] [--out preview.html] [--open]
+//
+// --page: a copy of the profile's preview page saved from a browser, for sites whose firewall
+// blocks this script's own download (it prints FETCH_FAILED). Its links still point to the site.
 //
 // The profile's `## Checks` json block holds a "preview" object:
 //   { "page": "https://example.com/an-existing-post/",   (or a saved .html file)
-//     "rules": [ { "selector": "#post-title", "field": ["heading", "title"], "as": "text", "accent": "headingAccent" }, ... ],
+//     "rules": [ { "selector": "h1", "field": ["title"], "as": "text" }, ... ],
 //     "remove": ["selector", ...] }
 // Rule "as": text | html | src | list | toc | attr:<name>. "field" is a field name or a list (first
 // one with a value wins). "ifEmpty": "remove" (default for text/list/src) removes the element, or
@@ -25,12 +28,15 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
 const payloadFile = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && args[i - 1] !== '--open'));
 const profileFile = opt('profile');
-if (!payloadFile || !profileFile) { console.error('usage: node preview.mjs payload.json --profile profile.md [--image file] [--out preview.html] [--open]'); process.exit(1); }
+if (!payloadFile || !profileFile) { console.error('usage: node preview.mjs payload.json --profile profile.md [--image file] [--page saved.html] [--out preview.html] [--open]'); process.exit(1); }
 
-const payload = JSON.parse(readFileSync(payloadFile, 'utf8'));
+let payload;
+try { payload = JSON.parse(readFileSync(payloadFile, 'utf8')); } catch (e) { console.error(`cannot read the payload ${payloadFile}: ${e.message}`); process.exit(2); }
 const profileText = readFileSync(profileFile, 'utf8');
-const block = profileText.match(/## Checks[\s\S]*?```json\s*([\s\S]*?)```/);
-const checks = block ? JSON.parse(block[1]) : {};
+// Read the Checks block the same way the checker does.
+const block = (profileText.split(/^##\s+Checks\s*$/m)[1] ?? '').match(/```json\s*\n([\s\S]*?)```/);
+let checks = {};
+try { checks = block ? JSON.parse(block[1]) : {}; } catch (e) { console.error(`the profile's Checks json block does not parse: ${e.message}`); process.exit(2); }
 const preview = checks.preview;
 if (!preview?.page || !Array.isArray(preview.rules)) {
   console.error('NO_PREVIEW: the profile has no "preview" settings (page and rules). Show the draft as text instead, or add them (references/profile.md).');
@@ -39,13 +45,17 @@ if (!preview?.page || !Array.isArray(preview.rules)) {
 
 let html;
 let base = preview.page;
-if (/^https?:\/\//.test(preview.page)) {
+const savedPage = opt('page');
+if (savedPage) {
+  try { html = readFileSync(resolve(savedPage), 'utf8'); } catch (e) { console.error(`cannot read the saved page ${savedPage}: ${e.message}`); process.exit(2); }
+  base = /^https?:\/\//.test(preview.page) ? preview.page : (preview.base ?? checks.site ?? '');
+} else if (/^https?:\/\//.test(preview.page)) {
   try {
     const res = await fetch(preview.page, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'ava-preview' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     html = await res.text();
   } catch (e) {
-    console.error(`FETCH_FAILED ${preview.page}: ${e.message}. The preview needs network access to the site (or a saved copy of the page: "page": "/path/to/page.html" with "base": "https://site/").`);
+    console.error(`FETCH_FAILED ${preview.page}: ${e.message}. The preview needs network access to the site (or open ${preview.page} in a browser, save its HTML and pass it with --page saved.html).`);
     process.exit(3);
   }
 } else {
@@ -79,7 +89,7 @@ function apply({ content, rules, remove, faqField, label }) {
     const t = document.createElement('template');
     t.innerHTML = html;
     t.content.querySelectorAll('script, iframe, object, embed, form, base, meta, link').forEach((e) => e.remove());
-    t.content.querySelectorAll('*').forEach((e) => [...e.attributes].forEach((a) => { if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) e.removeAttribute(a.name); }));
+    t.content.querySelectorAll('*').forEach((e) => [...e.attributes].forEach((a) => { if (/^on/i.test(a.name) || /^(javascript|vbscript|data):/i.test(a.value.replace(/[\s\u0000-\u001f]/g, '')) && a.name !== 'src') e.removeAttribute(a.name); }));
     return t.content;
   };
   const failed = [];
@@ -94,7 +104,7 @@ function apply({ content, rules, remove, faqField, label }) {
     if (rule.as === 'toc') { tocs.push(...els); continue; }
     let v = value(rule.field);
     if (rule.faq && faqField && Array.isArray(content[faqField]) && content[faqField].length) {
-      v = (v ?? '') + '<h2>Frequently Asked Questions</h2>' + content[faqField].map((q) => `<details open><summary>${esc(q.question)}</summary><div class="ans">${/<[a-z]/i.test(q.answer) ? q.answer : `<p>${esc(q.answer)}</p>`}</div></details>`).join('');
+      v = (v ?? '') + '<h2>Frequently Asked Questions</h2>' + content[faqField].map((q) => `<details open><summary>${esc(q.question)}</summary><div>${/<[a-z]/i.test(q.answer) ? q.answer : `<p>${esc(q.answer)}</p>`}</div></details>`).join('');
     }
     els.forEach((el, n) => {
       if (!el.isConnected) return;
@@ -161,8 +171,9 @@ function apply({ content, rules, remove, faqField, label }) {
   if (desc) document.querySelector('meta[name="description"]')?.setAttribute('content', desc);
   const bar = document.createElement('div');
   bar.textContent = failed.length ? `${label} (preview rules that failed: ${failed.join(', ')})` : label;
-  bar.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 12px;background:#b42318;color:#fff;font:600 14px/1.3 system-ui,sans-serif;text-align:center');
-  document.body.append(bar);
+  bar.setAttribute('style', 'position:relative;z-index:2147483647;padding:8px 12px;background:#b42318;color:#fff;font:600 14px/1.3 system-ui,sans-serif;text-align:center');
+  // In the page flow at the top, so it never covers the article.
+  document.body.prepend(bar);
 }
 
 const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -185,5 +196,6 @@ writeFileSync(outFile, out);
 console.log(`OK ${outFile}`);
 if (args.includes('--open')) {
   const [cmd, a] = process.platform === 'darwin' ? ['open', [outFile]] : process.platform === 'win32' ? ['explorer.exe', [outFile]] : ['xdg-open', [outFile]];
-  execFile(cmd, a, (err) => { if (err) console.log(`OPEN_FAILED ${err.message.split('\n')[0]}: open ${outFile} for the user another way, or give them the path.`); });
+  // explorer.exe exits 1 even when it opened the file.
+  execFile(cmd, a, (err) => { if (err && process.platform !== 'win32') console.log(`OPEN_FAILED ${err.message.split('\n')[0]}: open ${outFile} for the user another way, or give them the path.`); });
 }

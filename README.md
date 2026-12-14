@@ -22,12 +22,22 @@ sites that branch is the live site.
 - **Plans for search.** It drafts a mini-brief first (search phrase, intent, angle, outline),
   then places the keyword where it matters, writes titles and descriptions, and runs a final
   editorial review.
+- **Publishes your finished article as is.** Hand over an article you have already written and
+  Ava keeps your words, fills in the fields for your OK, and gives you a short numbered list of
+  what it noticed (search, facts without sources, missing links, call to action, FAQ, images...).
+  You pick what to apply, or publish as is. Only the site's hard rules block publishing. It can
+  look over published posts the same way.
 - **Converts HTML files.** It keeps only the article from an exported or saved page, maps the
   head and byline to fields, keeps your wording, and reports what it removed.
 - **Protects your HTML.** It rejects anything Pages CMS's visual editor would strip on the next
   save (scripts, inline styles, unknown attributes) and anything left over from a whole page.
 - **Asks before saving.** It previews the post and waits for your yes. Updates show before and
   after. It never renames, moves or deletes entries.
+- **Checks the live site.** It reads your sitemap to see which addresses are taken, finds
+  related pages to link to, opens each link to make sure it works, and checks the post is live
+  after publishing. Sites behind Cloudflare or another firewall block command-line downloads, so
+  it uses a browser tool first (an agent browser, the app's built-in browser, Claude in Chrome).
+  When nothing gets through, it asks you to open the page instead of guessing.
 - **Shows it in your site's look.** It opens the draft inside a copy of one of your real post
   pages (header, hero, article styles, footer) on your computer, before anything is saved.
 - **Makes the featured image.** With an image tool (Codex has one) it makes one in your site's
@@ -51,10 +61,17 @@ It downloads the latest release and installs it for both Claude Code (`~/.claude
 Codex (`~/.agents/skills`). In the next conversation the skill checks your Pages CMS connection
 and walks you through signing in.
 
-**By hand:**
+**By hand** (macOS, Linux, or Windows with PowerShell 7):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Assist-World/ava/main/ava/scripts/update.mjs -o update.mjs && node update.mjs update
+curl -fsSL https://raw.githubusercontent.com/Assist-World/ava/main/ava/scripts/update.mjs -o update.mjs && node update.mjs install
+```
+
+In Windows PowerShell 5.1, run the two parts separately with `curl.exe`:
+
+```powershell
+curl.exe -fsSL https://raw.githubusercontent.com/Assist-World/ava/main/ava/scripts/update.mjs -o update.mjs
+node update.mjs install
 ```
 
 Then connect Pages CMS once, in whichever agent you use:
@@ -164,7 +181,9 @@ operations on the Free plan, shared by everyone). One new post with two images u
 | `ava/references/writing.md` | Voice-neutral writing rules |
 | `ava/references/seo.md` | Mini-brief, titles and descriptions, structure, links, final review |
 | `ava/references/rich-text.md` | HTML that survives Pages CMS's editor |
+| `ava/references/review.md` | Reviewing a finished article: suggestions, not rewrites |
 | `ava/references/html-file.md` | Turning a whole HTML page into an entry |
+| `ava/references/live-site.md` | Reading the live site: free addresses, sitemap, internal links, firewalls |
 | `ava/templates/profile-template.md` | Start here for your site |
 | `ava/scripts/check-post.mjs` | The checker (no dependencies) |
 | `ava/scripts/build-source.mjs` | Turns a checked payload into the entry's file text |

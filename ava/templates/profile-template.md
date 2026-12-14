@@ -72,6 +72,7 @@ HTML blocks the site styles. Copy exactly; change only the words.
 {
   "site": "https://example.com",
   "urlPattern": "https://example.com/{slug}/",
+  "sitemap": "https://example.com/sitemap.xml",
   "branch": "main",
   "collection": "posts",
   "requiredFields": ["excerpt", "body"],
@@ -88,7 +89,7 @@ HTML blocks the site styles. Copy exactly; change only the words.
   "preview": {
     "page": "https://example.com/an-existing-post/",
     "rules": [
-      { "selector": "h1", "field": ["heading", "title"], "as": "text" },
+      { "selector": "h1", "field": ["title"], "as": "text" },
       { "selector": "article", "field": "body", "as": "html", "faq": true }
     ]
   }

@@ -2,7 +2,9 @@
 // Checks an entry before it is sent to Pages CMS (entries_create or entries_update).
 //
 //   node check-post.mjs payload.json [--model model.json] [--profile profile.md]
-//                                    [--keyword "search phrase"] [--update]
+//                                    [--keyword "search phrase"] [--update] [--supplied]
+// --supplied    the user's own finished article: style and length rules (dashes, field lengths,
+//               required blocks) are suggestions (warnings); site rules and broken markup stay errors.
 //
 // payload.json  { "filename": "my-post.md", "content": { ...fields... } }
 // model.json    model_read's result (or just the collection's definition) for the target branch
@@ -23,9 +25,11 @@ const flag = (name) => {
 };
 const payloadFile = args.find((a, i) => !a.startsWith('--') && !['--model', '--profile', '--keyword'].includes(args[i - 1]));
 if (!payloadFile) {
-  console.error('Usage: node check-post.mjs payload.json [--model model.json] [--profile profile.md] [--keyword "phrase"] [--update]');
+  console.error('Usage: node check-post.mjs payload.json [--model model.json] [--profile profile.md] [--keyword "phrase"] [--update] [--supplied]');
   process.exit(2);
 }
+// A bad payload or profile value is a setup problem (exit 2), never "errors found" (exit 1).
+process.on('uncaughtException', (e) => { console.error(`the checker could not run: ${e.message} (check the payload file and the profile's Checks block)`); process.exit(2); });
 const update = args.includes('--update');
 const keyword = flag('--keyword')?.trim();
 const payload = JSON.parse(readFileSync(payloadFile, 'utf8'));
@@ -38,7 +42,9 @@ const errors = [];
 const warnings = [];
 const err = (m) => errors.push(m);
 const warn = (m) => warnings.push(m);
+const supplied = args.includes('--supplied'); // the user's own finished article
 const rule = (m) => (update ? warn : err)(m); // content rules: errors on new entries only
+const style = (m) => (update || supplied ? warn : err)(m); // style and length: suggestions on the user's own text
 
 // ---------- profile ----------
 let profile = {};
@@ -50,6 +56,9 @@ if (profileFile) {
   if (block) {
     try { profile = JSON.parse(block[1]); } catch (e) { console.error(`profile: the Checks json block does not parse: ${e.message}`); process.exit(2); }
   } else warn('profile has no "## Checks" json block; only general checks run');
+  for (const k of ['banned', 'requireInBody', 'requiredFields', 'neverSet', 'allowedClasses', 'internalHosts']) {
+    if (profile[k] !== undefined && !Array.isArray(profile[k])) { console.error(`profile: "${k}" in the Checks block must be a list`); process.exit(2); }
+  }
 }
 
 // ---------- model ----------
@@ -77,6 +86,8 @@ const bodyIsHtml = !bodyField || bodyField.options?.format === 'html';
 const listedAttributes = (bodyField?.options?.html?.attributes ?? []).map((a) => a.toLowerCase());
 
 // ---------- helpers ----------
+// A start tag; a ">" inside a quoted attribute value does not end it.
+const TAG = /<\s*([a-zA-Z][a-zA-Z0-9-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 const isEmpty = (v) => v == null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0);
 const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;|&lsquo;/g, "'").replace(/&[a-z]+;|&#\d+;/g, ' ');
@@ -186,7 +197,7 @@ if (!update) for (const name of profile.neverSet ?? []) if (name in c) err(`${na
 for (const [name, lim] of Object.entries(profile.limits ?? {})) {
   const v = text(c[name]);
   if (!v) continue;
-  const report = lim.level === 'warn' ? warn : rule;
+  const report = lim.level === 'warn' ? warn : style;
   if (lim.max && v.length > lim.max) report(`${name} is ${v.length} characters; at most ${lim.max}`);
   if (lim.min && v.length < lim.min) report(`${name} is ${v.length} characters; at least ${lim.min}`);
 }
@@ -213,7 +224,7 @@ const isInternal = (url) => {
 for (const [name, v] of Object.entries(c)) {
   if (name === bodyFieldName) continue;
   for (const s of (function all(x) { return typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(all) : x && typeof x === 'object' ? Object.values(x).flatMap(all) : []; })(v)) {
-    for (const m of s.matchAll(/<\s*([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g)) {
+    for (const m of s.matchAll(TAG)) {
       const tag = m[1].toLowerCase();
       if (FORBIDDEN_TAGS.includes(tag) && tag !== 'h1' || tag in PAGE_TAGS) err(`<${tag}> is not allowed in ${name}`);
       if (/\son[a-z]+\s*=|\sstyle\s*=/i.test(m[2])) err(`event handlers and inline styles are not allowed in ${name} (<${tag}>)`);
@@ -229,7 +240,7 @@ for (const [name, v] of Object.entries(c)) {
 if (body && bodyIsHtml) {
   if (/<!doctype/i.test(body)) err('the article contains a doctype from a whole page; keep only the article');
   if (/<!--/.test(body)) warn('the article contains HTML comments; remove them');
-  for (const m of body.matchAll(/<\s*([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g)) {
+  for (const m of body.matchAll(TAG)) {
     const tag = m[1].toLowerCase();
     const before = body.slice(0, m.index);
     const inSvg = before.lastIndexOf('<svg') > before.lastIndexOf('</svg>');
@@ -254,7 +265,7 @@ if (body && bodyIsHtml) {
         else if (/^http:\/\//i.test(value)) warn(`${value.slice(0, 80)} uses http; use https`);
         if (isInternal(value) && /[?&]utm_/i.test(value)) warn(`tracking parameters on ${value.slice(0, 80)}; remove them`);
       }
-      if (name === 'href' && /^https?:\/\//.test(value) && !isInternal(value) && !/\brel\s*=/.test(m[2])) warn(`external link ${value.slice(0, 80)} has no rel="noopener"`);
+      if (name === 'href' && /^https?:\/\//.test(value) && !isInternal(value) && !/\brel\s*=/.test(m[2]) && (!collection || listedAttributes.includes('rel'))) warn(`external link ${value.slice(0, 80)} has no rel="noopener"`);
     }
     if (tag === 'img') {
       const alt = m[2].match(/\balt\s*=\s*("([^"]*)"|'([^']*)')/);
@@ -274,12 +285,12 @@ if (body && bodyIsHtml) {
   const faqField = profile.faqField ?? (fieldByName.faq ? 'faq' : undefined);
   const inArticleFaq = /<details\b/i.test(body) || /<h2[^>]*>\s*(frequently asked questions|faqs?)\b/i.test(body);
   if (faqField && inArticleFaq && !isEmpty(c[faqField])) rule(`FAQ is both in the article and in the ${faqField} field; keep one`);
-  for (const r of profile.requireInBody ?? []) if (!new RegExp(r.pattern, 'i').test(body)) (r.level === 'error' ? rule : warn)(r.message ?? `the article should contain ${r.pattern}`);
+  for (const r of profile.requireInBody ?? []) if (!new RegExp(r.pattern, 'i').test(body)) (r.level === 'error' ? style : warn)(r.message ?? `the article should contain ${r.pattern}`);
 }
 
 // A Markdown body: raw HTML in it still reaches the page, and images are Markdown links.
 if (body && !bodyIsHtml) {
-  for (const m of body.matchAll(/<\s*([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g)) {
+  for (const m of body.matchAll(TAG)) {
     const tag = m[1].toLowerCase();
     if (FORBIDDEN_TAGS.includes(tag) && tag !== 'h1' || tag in PAGE_TAGS) err(`<${tag}> is not allowed in the article`);
     if (/\son[a-z]+\s*=|\sstyle\s*=/i.test(m[2])) err(`event handlers and inline styles are not allowed in the article (<${tag}>)`);
@@ -307,7 +318,7 @@ if (profile.noRatings) {
 }
 if (profile.noDashes) {
   const n = (allText.match(/[—–]/g) ?? []).length;
-  if (n) rule(`${n} em/en dash(es); use commas, colons, parentheses, or "to" for ranges`);
+  if (n) style(`${n} em/en dash(es); use commas, colons, parentheses, or "to" for ranges`);
 }
 const STOCK = /\b(in today'?s (fast-paced|digital|ever-changing)|it'?s important to note|let'?s dive in|delve|navigate the (complex )?landscape|game[- ]changer|unlock the (power|potential)|seamless(ly)?|elevate your|in conclusion|comprehensive guide)\b/gi;
 const stock = [...new Set((allText.match(STOCK) ?? []).map((s) => s.toLowerCase()))];

@@ -74,7 +74,7 @@ Every key is optional. Unknown keys are ignored.
   "preview": {
     "page": "https://example.com/an-existing-post/",
     "rules": [
-      { "selector": "h1", "field": ["heading", "title"], "as": "text" },
+      { "selector": "h1", "field": ["title"], "as": "text" },
       { "selector": "article .post-body", "field": "body", "as": "html", "faq": true },
       { "selector": "article img.featured", "field": "image", "as": "src", "removeClosest": "figure" },
       { "selector": "nav.toc ol", "as": "toc" }
@@ -96,6 +96,7 @@ Every key is optional. Unknown keys are ignored.
 | `banned` | Regular expressions (case-insensitive) that are an error on new entries. |
 | `requireInBody` | Regular expressions the article should contain (`level` `warn` or `error`). |
 | `faqField` | A list field holding a FAQ; an FAQ in the article as well is an error. |
+| `sitemap` | The site's sitemap (or sitemap index) URL, for the list of live pages ([live-site.md](live-site.md)). Default: `<site>/sitemap-index.xml`, then `<site>/sitemap.xml`. |
 | `internalHosts` | Hosts counted as internal links (trailing slash advice, no `rel` needed). |
 | `imageField` | The field holding the featured image (default `image`). |
 | `image` | The featured image shape for `scripts/fit-image.mjs`: `content` (crop the picture to this size), `canvas` (then pad it to this size), `background` (pad colour, hex), `format` (`jpg` or `png`). |

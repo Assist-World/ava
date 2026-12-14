@@ -193,7 +193,9 @@ try {
   if (cmd === 'check') await check();
   else if (cmd === 'install') {
     const from = opt('from');
-    install(from && /\.(zip|tgz|tar\.gz|tar)$/i.test(from) ? extract(resolve(from)) : from ?? here);
+    // Downloaded on its own (no skill folder around it), "install" fetches the latest release.
+    const standalone = !from && !existsSync(join(here, 'SKILL.md'));
+    install(standalone ? await download() : from && /\.(zip|tgz|tar\.gz|tar)$/i.test(from) ? extract(resolve(from)) : from ?? here);
   } else if (cmd === 'update') install(await download());
   else if (cmd === 'status') status();
   else { console.log('ERROR usage: node update.mjs check|install|update|status'); process.exit(1); }

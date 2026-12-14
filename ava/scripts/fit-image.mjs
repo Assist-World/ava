@@ -24,8 +24,13 @@ const [input, output] = files;
 if (!input) { console.error('usage: node fit-image.mjs <in> <out.jpg> [--content WxH] [--canvas WxH] [--background HEX] | <in> --info'); process.exit(1); }
 
 const has = (cmd) => { try { execFileSync(cmd, ['--help'], { stdio: 'ignore' }); return true; } catch (e) { return e.code !== 'ENOENT'; } };
-const tool = process.platform === 'darwin' && has('sips') ? 'sips' : has('magick') ? 'magick' : null;
-const run = (cmd, a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// ImageMagick 7 is `magick`; ImageMagick 6 (e.g. Ubuntu) is `convert` and `identify`.
+const im6 = process.platform !== 'win32' && !has('magick') && has('convert') && has('identify');
+const tool = process.platform === 'darwin' && has('sips') ? 'sips' : has('magick') || im6 ? 'magick' : null;
+const run = (cmd, a) => {
+  if (cmd === 'magick' && im6) [cmd, a] = a[0] === 'identify' ? ['identify', a.slice(1)] : ['convert', a];
+  return execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+};
 
 function size(file) {
   if (tool === 'sips') {
@@ -51,7 +56,9 @@ if (!output) { console.error('give an output file'); process.exit(1); }
 const content = dims(opt('content'), 'content');
 const canvas = dims(opt('canvas'), 'canvas');
 if (!existsSync(input)) { console.error(`no file at ${input}`); process.exit(1); }
-const bg = (opt('background') ?? 'FFFFFF').replace(/^#/, '').toUpperCase();
+let bg = (opt('background') ?? 'FFFFFF').replace(/^#/, '').toUpperCase();
+if (/^[0-9A-F]{3}$/.test(bg)) bg = bg.replace(/./g, '$&$&');
+if (!/^[0-9A-F]{6}$/.test(bg)) { console.error(`--background must be a hex colour like FAF8FE (got "${opt('background')}")`); process.exit(1); }
 const quality = opt('quality') ?? '85';
 const ext = extname(output).toLowerCase();
 const format = ext === '.png' ? 'png' : 'jpeg';

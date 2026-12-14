@@ -13,7 +13,8 @@ blocks the site styles.
 - Open with one to three paragraphs that answer the question. No heading first.
 - Sections are `<h2>`, sub-sections `<h3>`. Never `<h1>`, never skip a level.
 - Lists are `<ul>`/`<ol>` with `<li>`. Tables are plain `<table>` with a header row of `<th>`.
-- Links: `<a href="https://...">`; external links get `rel="noopener"`.
+- Links: `<a href="https://...">`; external links get `rel="noopener"` when the field keeps `rel`
+  (listed under its `html.attributes`).
 - Images: `<img src="<media output>/<path>" alt="what the image shows">`; the path is filled in
   after the user's yes, when the image is uploaded (SKILL.md, step 7). Every one has a real `alt`.
 - End with the site's call to action (the profile's blocks), then a short note on sources for a

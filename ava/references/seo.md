@@ -38,7 +38,7 @@ search volumes or rankings; say "no keyword data" if you have none.
   words at most).
 - Intro: under about 150 words before the first H2, answering the question directly. A short
   `answer` block works well for "what/how much/best" queries.
-- H2s phrased the way people search or ask, specific ("What a dental billing VA costs"), not
+- H2s phrased the way people search or ask, specific ("What outsourced dental billing costs"), not
   generic ("Pricing").
 - A FAQ (the `faq` field, or `<details>` in the article, not both) for real follow-up questions
   people ask; three to eight entries, answers of two to four sentences.
@@ -48,10 +48,12 @@ search volumes or rankings; say "no keyword data" if you have none.
 ## 4. Links
 
 - **Internal**: two to five links to the site's own pages that genuinely help, with
-  descriptive anchor text (never "click here"). Full URLs in the site's own form (trailing slash
-  or not, as the site does). Check each answers 200. Targets: the profile's `## Internal links`,
-  and other entries on the same topic (from `entries_list`).
-- **External**: link the source of every figure and competitor fact, `rel="noopener"`. Primary
+  descriptive anchor text (never "click here"). Full URLs exactly as the site's sitemap writes them. Targets: the profile's
+  `## Internal links`, then pages and posts on the same topic from the sitemap and
+  `entries_list`. Check each loads as a real page at that address
+  ([live-site.md](live-site.md), section 4).
+- **External**: link the source of every figure and competitor fact (with `rel="noopener"` when the field
+  keeps `rel`). Primary
   sources first. No links to competitors' affiliate or review-aggregator pages.
 
 ## 5. Final review (before the preview)

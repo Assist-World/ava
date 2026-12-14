@@ -21,7 +21,8 @@ if (!file) {
   process.exit(2);
 }
 const bodyField = args.includes('--body-field') ? args[args.indexOf('--body-field') + 1] : 'body';
-const { content } = JSON.parse(readFileSync(file, 'utf8'));
+let content;
+try { ({ content } = JSON.parse(readFileSync(file, 'utf8'))); } catch (e) { console.error(`cannot read the payload ${file}: ${e.message}`); process.exit(2); }
 if (!content || typeof content !== 'object' || Array.isArray(content)) {
   console.error('payload.content must be an object');
   process.exit(2);
